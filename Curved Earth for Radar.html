@@ -1,0 +1,163 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Curved Earth for Radar</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one schematic Earth picture driven by two sliders, then plain-question cards whose numbers follow the sliders. */
+:root{--bg:#f4f6f5;--panel:#ffffff;--ink:#1c2a2d;--mute:#5d6e71;--line:#d5dddd;--tgt:#d4572a;--az:#2a63b8;--el:#8a3fb0;--rng:#0f7b6c;--ok:#1f7a45;--bad:#b3261e;--okbg:#e3f2e8;--badbg:#fbe5e3;--earth:#cfe0dc}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101819;--panel:#182426;--ink:#e6eeee;--mute:#92a5a8;--line:#2c3d40;--tgt:#ff8a5c;--az:#7fa8ee;--el:#c690e8;--rng:#43c4af;--ok:#6fd08f;--bad:#ff8f87;--okbg:#17332a;--badbg:#3b1f1d;--earth:#1f3a38;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101819;--panel:#182426;--ink:#e6eeee;--mute:#92a5a8;--line:#2c3d40;--tgt:#ff8a5c;--az:#7fa8ee;--el:#c690e8;--rng:#43c4af;--ok:#6fd08f;--bad:#ff8f87;--okbg:#17332a;--badbg:#3b1f1d;--earth:#1f3a38;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:900px;margin:0 auto}
+h1{font:700 clamp(1.7rem,4vw,2.3rem)/1.15 "Space Grotesk",sans-serif;margin:0 0 10px;text-wrap:balance}
+h2{font:700 1.1rem "Space Grotesk",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:68ch}
+.lead{color:var(--mute);font-size:1.05rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:16px}
+.ctl{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-bottom:10px}
+.ctl label{display:block;font-weight:600;font-size:.92rem}
+.ctl output{float:right;font-family:"JetBrains Mono";color:var(--tgt)}
+input[type=range]{width:100%;accent-color:var(--tgt)}
+input:focus-visible{outline:2px solid var(--rng);outline-offset:2px}
+svg{width:100%;height:auto;display:block}
+.cap{font-size:.85rem;color:var(--mute);margin:8px 0 0}
+.verdict{padding:10px 14px;border-radius:6px;font-weight:600;margin:6px 0 12px}
+.verdict.ok{background:var(--okbg);color:var(--ok)}.verdict.bad{background:var(--badbg);color:var(--bad)}
+.verdict small{display:block;font-weight:400;color:var(--ink)}
+.q h2{display:flex;gap:10px;align-items:baseline}
+.q h2 i{font-style:normal;color:var(--rng)}
+.eq{font-family:"JetBrains Mono",monospace;font-size:.86rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:6px 0;overflow-x:auto;white-space:pre}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.85rem;margin:8px 0 0}
+.key span::before{content:"";display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
+</style>
+
+<div class="wrap">
+<h1>Curved Earth for Radar</h1>
+<p class="lead">Why the code has theta, a ground range, a horizontal tangent and a 4/3 Earth. Each is one small idea. Move the two sliders and the numbers in every card change.</p>
+
+<div class="panel">
+<div class="ctl">
+<div><label for="S">Ground range s (distance along the ground) <output id="So"></output></label><input id="S" type="range" min="1" max="300" step="1" value="120"></div>
+<div><label for="H">Target height above sea level <output id="Ho"></output></label><input id="H" type="range" min="0" max="15000" step="10" value="3000"></div>
+</div>
+<div id="verdict"></div>
+<svg id="pic" viewBox="0 0 400 350" role="img" aria-label="Schematic of the Earth with the radar and a target"></svg>
+<div class="key">
+<span style="--c:var(--rng)">ground range s (along the surface)</span>
+<span style="--c:var(--az)">theta (angle at Earth's centre)</span>
+<span style="--c:var(--tgt)">range R (the radar beam)</span>
+<span style="--c:var(--mute)">local horizontal (tangent)</span>
+<span style="--c:var(--el)">elevation</span>
+</div>
+<p class="cap">Schematic. The real Earth is far flatter than drawn, so curvature, theta and heights are enlarged to be visible. Read the numbers, not the angles in the picture.</p>
+</div>
+
+<div class="panel q"><h2><i>1</i>Why does the Earth's curve matter at all?</h2>
+<p>Radar pulses travel in nearly straight lines. The ground does not. It falls away below that line. Compared with a flat table, the ground at distance s sits lower by about s² / (2 x Earth radius).</p>
+<div class="eq" id="c1"></div>
+<p>A low target far away can end up behind that bulge. This is why the code checks the radar horizon, and why a sea-skimming missile is invisible at long range.</p></div>
+
+<div class="panel q"><h2><i>2</i>What is ground range, and why do we compute theta?</h2>
+<p>Your x and y are map positions, so the distance s = sqrt(x² + y²) is measured along the surface. To use triangle rules we need the angle at the centre of the Earth between the radar and the point under the target. An arc length equals radius times angle (in radians), so:</p>
+<div class="eq" id="c2"></div>
+<p>Theta is tiny (a fraction of a degree to about two degrees) but it is what lets us build a real triangle.</p></div>
+
+<div class="panel q"><h2><i>3</i>Which triangle, and how does it give range?</h2>
+<p>Corners: C (Earth's centre), A (the antenna) and P (the target). Two sides are known: C to A is Earth radius plus the antenna height, and C to P is Earth radius plus the target height. The angle between them at C is theta. The law of cosines then gives the third side, which is the range R.</p>
+<div class="eq" id="c3"></div>
+<p>Compare with step 4 of the earlier page: it is the same Pythagoras idea, with the extra theta term that handles the bend.</p></div>
+
+<div class="panel q"><h2><i>4</i>What is the "horizontal tangent" and why does elevation use it?</h2>
+<p>The radar dish is levelled, meaning its zero-degree direction is flat where it stands. Flat at the antenna is the line that just touches the Earth's surface at that spot, at right angles to the radius C to A. That touching line is called the tangent. Elevation is how many degrees the beam is raised above it.</p>
+<p>In the triangle, the angle at A between the radius and the beam is 90° + elevation. Solving that with the same law of cosines gives the elevation formula the code uses:</p>
+<div class="eq" id="c4"></div></div>
+
+<div class="panel q"><h2><i>5</i>What is the radar horizon?</h2>
+<p>The last line from the antenna that just skims the Earth. Targets under that line are hidden. For antenna height Ha and target height H, the farthest ground distance at which the target can still be seen is:</p>
+<div class="eq" id="c5"></div></div>
+
+<div class="panel q"><h2><i>6</i>Why is the Earth radius multiplied by 4/3?</h2>
+<p>Air is thinner higher up, which bends radio waves slightly downward, so they follow the Earth a little. Rather than draw curved beams, engineers use straight beams over a gentler Earth with radius 4/3 times larger: 4/3 x 6,371 km = 8,495 km. The simulator uses this standard value (RE_EFF).</p></div>
+
+<div class="panel q"><h2>The code, line by line</h2>
+<div class="eq">th     = s / Re                                   # step 2: theta
+R      = sqrt((H-Ha)^2 + 4(Re+Ha)(Re+H) sin^2(th/2))   # step 3: range (law of cosines)
+sin_el = ((Re+H)^2 - (Re+Ha)^2 - R^2) / (2 R (Re+Ha))   # step 4: elevation from the tangent
+az     = atan2(x, y) mod 360                      # compass bearing
+visible if  R &lt;= 300 km  and  -2.5 &lt;= el &lt;= 70  and  s &lt; horizon(H)</div>
+<p>The R line is the law of cosines rewritten in a form that stays accurate when theta is very small. The result is the same number.</p></div>
+</div>
+
+<script>
+const Re=4/3*6371e3,Ha=14;
+const $=id=>document.getElementById(id);
+const f=(x,d=2)=>x.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const deg=r=>r*180/Math.PI;
+function el(tag,a,t){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e}
+function tx(x,y,t,c,an='middle',s=11){return el('text',{x,y,fill:c,'font-size':s,'text-anchor':an,'font-family':'Inter,sans-serif'},t)}
+function calc(sk,H){
+  const s=sk*1e3,dh=H-Ha,th=s/Re;
+  const R=Math.max(1,Math.sqrt(dh*dh+4*(Re+Ha)*(Re+H)*Math.sin(th/2)**2));
+  const sinEl=((Re+H)**2-(Re+Ha)**2-R*R)/(2*R*(Re+Ha));
+  const e=deg(Math.asin(Math.max(-1,Math.min(1,sinEl))));
+  const hz=Math.sqrt(2*Re)*(Math.sqrt(Ha)+Math.sqrt(Math.max(H,0)));
+  return{s,dh,th,R,e,hz,flatR:Math.hypot(s,dh),flatE:deg(Math.atan2(dh,s))};
+}
+function draw(){
+  const sk=+$('S').value,H=+$('H').value,g=calc(sk,H);
+  $('So').textContent=sk+' km';$('Ho').textContent=f(H,0)+' m';
+  const vis=g.s<g.hz;
+  $('verdict').innerHTML=vis?`<div class="verdict ok">Visible past the horizon test<small>Ground range ${f(g.s/1e3,0)} km is inside this height's horizon of ${f(g.hz/1e3,0)} km.</small></div>`:`<div class="verdict bad">Hidden behind the Earth<small>Ground range ${f(g.s/1e3,0)} km is beyond the horizon of ${f(g.hz/1e3,0)} km for this height.</small></div>`;
+  // schematic
+  const svg=$('pic');svg.innerHTML='';
+  const Cx=200,Cy=325,r=222,ha=12,d=r+ha,A={x:Cx,y:Cy-d};
+  svg.appendChild(el('circle',{cx:Cx,cy:Cy,r:r,fill:'var(--earth)',stroke:'var(--ink)','stroke-width':1.5}));
+  const phi=Math.acos(r/d),Tp={x:Cx+r*Math.sin(phi),y:Cy-r*Math.cos(phi)};
+  let thv=0.12+sk/300*0.78,hv;
+  const ux=Tp.x-A.x,uy=Tp.y-A.y;
+  const pos=(t,h)=>({x:Cx+(r+h)*Math.sin(t),y:Cy-(r+h)*Math.cos(t)});
+  if(vis){hv=8;let P=pos(thv,hv);while(ux*(P.y-A.y)-uy*(P.x-A.x)>-6&&hv<90){hv+=2;P=pos(thv,hv)}hv=Math.max(hv,8+H/15000*30)}
+  else{thv=Math.max(thv,phi+0.14);hv=2}
+  const P=pos(thv,hv),F=pos(thv,0);
+  // local horizontal at A
+  svg.appendChild(el('line',{x1:40,y1:A.y,x2:385,y2:A.y,stroke:'var(--mute)','stroke-width':1.5,'stroke-dasharray':'6 4'}));
+  svg.appendChild(tx(46,A.y-6,'local horizontal (tangent at antenna)','var(--mute)','start',10));
+  // grazing line to horizon
+  svg.appendChild(el('line',{x1:A.x,y1:A.y,x2:Tp.x+(Tp.x-A.x)*0.5,y2:Tp.y+(Tp.y-A.y)*0.5,stroke:'var(--bad)','stroke-width':1,'stroke-dasharray':'2 3'}));
+  svg.appendChild(tx(Tp.x+6,Tp.y+(Tp.y-A.y)*0.5+14,'horizon line','var(--bad)','start',10));
+  // radii
+  svg.appendChild(el('line',{x1:Cx,y1:Cy,x2:A.x,y2:A.y,stroke:'var(--az)','stroke-width':1.2}));
+  svg.appendChild(el('line',{x1:Cx,y1:Cy,x2:P.x,y2:P.y,stroke:'var(--az)','stroke-width':1.2}));
+  // theta arc
+  const ra=70;svg.appendChild(el('path',{d:`M ${Cx} ${Cy-ra} A ${ra} ${ra} 0 0 1 ${Cx+ra*Math.sin(thv)} ${Cy-ra*Math.cos(thv)}`,fill:'none',stroke:'var(--az)','stroke-width':2.5}));
+  svg.appendChild(tx(Cx+ra*Math.sin(thv/2)+10,Cy-ra*Math.cos(thv/2)-4,'θ = '+f(deg(g.th),2)+'°','var(--az)','start',12));
+  // ground arc
+  svg.appendChild(el('path',{d:`M ${Cx} ${Cy-r} A ${r} ${r} 0 0 1 ${F.x} ${F.y}`,fill:'none',stroke:'var(--rng)','stroke-width':4.5}));
+  const mid=pos(thv/2,0);svg.appendChild(tx(mid.x+10,mid.y+26,'ground range s = '+f(g.s/1e3,0)+' km','var(--rng)','start',11));
+  // height
+  svg.appendChild(el('line',{x1:F.x,y1:F.y,x2:P.x,y2:P.y,stroke:'var(--mute)','stroke-width':1.5}));
+  // beam
+  svg.appendChild(el('line',{x1:A.x,y1:A.y,x2:P.x,y2:P.y,stroke:'var(--tgt)','stroke-width':2.5}));
+  svg.appendChild(tx((A.x+P.x)/2,(A.y+P.y)/2-8,'R = '+f(g.R/1e3,1)+' km','var(--tgt)','middle',11));
+  // elevation arc
+  const ang=Math.atan2(A.y-P.y,P.x-A.x),er=48;
+  svg.appendChild(el('path',{d:`M ${A.x+er} ${A.y} A ${er} ${er} 0 0 ${ang>=0?0:1} ${A.x+er*Math.cos(ang)} ${A.y-er*Math.sin(ang)}`,fill:'none',stroke:'var(--el)','stroke-width':2.5}));
+  svg.appendChild(tx(A.x+er+8,A.y+(ang>=0?-16:20),'el = '+f(g.e,2)+'°','var(--el)','start',11));
+  // points
+  svg.appendChild(el('rect',{x:A.x-3,y:A.y-6,width:6,height:12,fill:'var(--ink)'}));svg.appendChild(tx(A.x-10,A.y-8,'A antenna','var(--ink)','end',10));
+  svg.appendChild(el('circle',{cx:Cx,cy:Cy,r:4,fill:'var(--ink)'}));svg.appendChild(tx(Cx+8,Cy-6,'C centre of Earth','var(--ink)','start',10));
+  svg.appendChild(el('circle',{cx:P.x,cy:P.y,r:7,fill:'var(--tgt)',stroke:'var(--panel)','stroke-width':2}));svg.appendChild(tx(P.x+10,P.y-4,'P target','var(--tgt)','start',11));
+  // text cards
+  const drop=g.s*g.s/(2*Re);
+  $('c1').textContent=`drop = s² / (2 x Re)\n     = (${f(g.s,0)} m)² / (2 x ${f(Re,0)} m)\n     = ${f(drop,0)} m\n\nThe ground here lies ${f(drop,0)} m below a flat line from the antenna.`;
+  $('c2').textContent=`theta = s / Re\n      = ${f(g.s,0)} / ${f(Re,0)}\n      = ${g.th.toFixed(5)} rad\n      = ${f(deg(g.th),3)}°`;
+  $('c3').textContent=`CA = Re + Ha = ${f((Re+Ha)/1e3,3)} km\nCP = Re + H  = ${f((Re+H)/1e3,3)} km\nangle at C = theta = ${g.th.toFixed(5)} rad\n\nR² = CA² + CP² - 2 x CA x CP x cos(theta)\nR  = ${f(g.R/1e3,3)} km\n\nFlat-ground guess: ${f(g.flatR/1e3,3)} km  (error ${f(Math.abs(g.flatR-g.R),0)} m)`;
+  $('c4').textContent=`sin(el) = ((Re+H)² - (Re+Ha)² - R²) / (2 x R x (Re+Ha))\nel     = ${f(g.e,3)}°\n\nFlat-ground guess: ${f(g.flatE,3)}°  (error ${f(Math.abs(g.flatE-g.e),3)}°)`;
+  $('c5').textContent=`s_max = sqrt(2 x Re) x (sqrt(Ha) + sqrt(H))\n      = ${f(Math.sqrt(2*Re)/1e3*1,0)}... \n      = ${f(g.hz/1e3,1)} km for H = ${f(H,0)} m\n\nYour target is at s = ${f(g.s/1e3,0)} km, so it is ${vis?'inside':'beyond'} the horizon.`;
+  $('c5').textContent=`s_max = sqrt(2 x ${f(Re,0)}) x (sqrt(${Ha}) + sqrt(${f(H,0)}))\n      = ${f(g.hz/1e3,1)} km\n\nYour target is at s = ${f(g.s/1e3,0)} km, so it is ${vis?'inside':'beyond'} the horizon.`;
+}
+['S','H'].forEach(i=>$(i).addEventListener('input',draw));draw();
+</script>
+
+</body></html>
