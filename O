@@ -1,1 +1,17 @@
 o
+
+
+Noise is the main one, but three other questions are worth asking in the same meeting:
+
+Noise. Ask about the whole package, not just "noise", because these come together in the real feed:
+measurement error in range, azimuth and elevation;
+tracker smoothing (velocity and acceleration lagging behind real manoeuvres);
+missed detections (assoc_indication = 0).
+
+Also ask whether they know the real tracker's settings, or can give you a few real tracks to calibrate against.
+
+Sea heave. This follows from the noise answer. If they say no noise, turn heave off, or the model will learn a vessel cue the real radar can't see. If they say yes, the noise will hide it anyway.
+Axis convention in the ICD. Check that vel_x/vel_y and accel_x/accel_y use the same east/north order as pos_x/pos_y, and whether heading is a compass bearing (0° = north, clockwise) or a maths angle (0° = east, anticlockwise). The simulator assumes east/north for everything and a maths angle. If the real feed differs, features like radial speed will be silently wrong. You can check this in the ICD document, so it's a quick question.
+What the model should report for disguised targets. For example, a fighter flying like an airliner: should the output be what it looks like now (civilian), or what it really is (fighter)? This decides which label column you train on. My recommendation is to predict what it looks like now, plus a second output for "possibly disguised".
+
+The 2.5 s interval and the time format are already settled, so you don't need to ask about those.
