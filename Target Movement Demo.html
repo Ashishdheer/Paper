@@ -1,0 +1,169 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Target Movement Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: presentation stage. One big map with two targets chasing the same goals, a caption bar naming the current goal, and a few big controls. */
+:root{--bg:#f4f6f5;--panel:#ffffff;--ink:#1c2a2d;--mute:#5d6e71;--line:#d5dddd;--fw:#2a63b8;--vec:#0f7b6c;--goal:#d4572a;--grid:#e3eaea;--ring:#9db3d8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101819;--panel:#182426;--ink:#e6eeee;--mute:#92a5a8;--line:#2c3d40;--fw:#7fa8ee;--vec:#43c4af;--goal:#ff8a5c;--grid:#22332f;--ring:#4c6a99;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101819;--panel:#182426;--ink:#e6eeee;--mute:#92a5a8;--line:#2c3d40;--fw:#7fa8ee;--vec:#43c4af;--goal:#ff8a5c;--grid:#22332f;--ring:#4c6a99;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 Inter,system-ui,sans-serif;margin:0;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font:700 clamp(1.5rem,3.4vw,2.1rem)/1.15 "Space Grotesk",sans-serif;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:8px 0}
+.grp{display:flex;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.grp button{border:0;border-right:1px solid var(--line);border-radius:0}
+.grp button:last-child{border-right:0}
+button{font:600 .95rem Inter;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid var(--goal);outline-offset:2px}
+.lab{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:600}
+canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:crosshair;touch-action:none}
+.now{display:grid;gap:6px 24px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin:10px 0}
+.now>div{border-left:6px solid var(--k);background:var(--panel);border-radius:0 8px 8px 0;padding:8px 14px;min-width:0}
+.now b{display:block;font:700 1.05rem "Space Grotesk"}
+.now span{font-family:"JetBrains Mono",monospace;font-size:.9rem;color:var(--mute)}
+.now .g{display:block;font:600 1.2rem Inter;color:var(--ink);min-height:1.6em}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;margin-top:6px}
+.ctl label{display:flex;gap:10px;align-items:center;font-weight:600;font-size:.95rem}
+.ctl output{font-family:"JetBrains Mono";min-width:4.2em;color:var(--goal)}
+input[type=range]{accent-color:var(--goal);width:150px}
+.key{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:14px;font-size:.95rem}
+.key span{display:flex;gap:8px;align-items:center}
+.key i{display:inline-block;width:16px;height:16px;border-radius:3px}
+</style>
+
+<div class="wrap">
+<h1>How Targets Move</h1>
+<p class="sub">Two kinds of body chase the same goals. Each is limited by what it could really do.</p>
+
+<div class="bar">
+<div><div class="lab">Mode</div><div class="grp" role="group" aria-label="Mode"><button id="mClick" type="button" aria-pressed="false">Click to steer</button><button id="mAuto" type="button" aria-pressed="true">Auto mission</button></div></div>
+<div><div class="lab">Show</div><div class="grp" role="group" aria-label="Show"><button id="sBoth" type="button" aria-pressed="true">Both</button><button id="sFw" type="button" aria-pressed="false">Aircraft</button><button id="sVec" type="button" aria-pressed="false">Multirotor</button></div></div>
+<div><div class="lab">Time</div><div class="grp" role="group" aria-label="Time speed"><button id="t1" type="button" aria-pressed="false">1x</button><button id="t3" type="button" aria-pressed="false">3x</button><button id="t6" type="button" aria-pressed="true">6x</button></div></div>
+<div><div class="lab">&nbsp;</div><div class="grp"><button id="pause" type="button">Pause</button><button id="reset" type="button">Restart</button></div></div>
+</div>
+
+<canvas id="cv" width="960" height="540" tabindex="0" aria-label="Map showing an aircraft-style and a multirotor-style target. In click mode, click to set a goal."></canvas>
+
+<div class="now">
+<div style="--k:var(--fw)" id="boxFw"><b>Aircraft-style</b><span class="g" id="gFw"></span><span id="rFw"></span></div>
+<div style="--k:var(--vec)" id="boxVec"><b>Multirotor-style</b><span class="g" id="gVec"></span><span id="rVec"></span></div>
+</div>
+
+<div class="ctl">
+<label for="spd">Aircraft speed <input id="spd" type="range" min="20" max="80" step="5" value="30"><output id="spdO">30 m/s</output></label>
+<label for="lim">Aircraft turn limit <input id="lim" type="range" min="0.2" max="2" step="0.1" value="0.8"><output id="limO">0.8 g</output></label>
+<label><input id="ring" type="checkbox" checked> Show smallest turn circle</label>
+</div>
+
+<div class="key">
+<span><i style="background:var(--fw)"></i>Aircraft-style: always moving, turns in arcs</span>
+<span><i style="background:var(--vec)"></i>Multirotor-style: can stop, hover, slide sideways</span>
+<span><i style="background:var(--goal);border-radius:50%"></i>Goal</span>
+<span><i style="background:var(--ink);border-radius:50%;width:10px;height:10px"></i>Radar packet, every 2.5 s</span>
+</div>
+</div>
+
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=1600,H=900,K=cv.width/W,G=9.81;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $=id=>document.getElementById(id),clip=(x,a,b)=>x<a?a:x>b?b:x;
+const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+let mode='auto',show='both',tscale=6,paused=false,clickGoal={x:900,y:160};
+const SCRIPT=[
+ {t:'pt',x:600,y:200,label:'Goal 1: fly to a waypoint'},
+ {t:'pt',x:1000,y:330,label:'Goal 2: fly to the next waypoint'},
+ {t:'orbit',cx:1150,cy:560,R:130,T:40,label:'Goal 3: circle a point'},
+ {t:'pt',x:1450,y:140,fast:1.8,label:'Goal 4: speed up and dash'},
+ {t:'pt',x:300,y:720,label:'Goal 5: head back'}];
+function mk(kind,x,y,psi){return{kind,x,y,psi,V:kind==='fw'?+$('spd').value:0,om:0,vx:0,vy:0,ax:0,ay:0,t:0,trail:[],pk:[],nx:0,gi:0,gt:0}}
+let A,B;
+function reset(){A=mk('fw',160,560,0);B=mk('vec',160,320,0)}
+function lim(){return +$('lim').value}
+function goalOf(a){return mode==='click'?{t:'pt',x:clickGoal.x,y:clickGoal.y,label:'Goal: your click'}:SCRIPT[a.gi%SCRIPT.length]}
+function turnR(a){return Math.max(a.V,10)**2/(G*lim())}
+function desired(a,g,orbR){            // heading wanted by the goal
+  if(g.t==='pt')return Math.atan2(g.y-a.y,g.x-a.x);
+  const d=Math.hypot(g.cx-a.x,g.cy-a.y),b=Math.atan2(g.cy-a.y,g.cx-a.x);return b-(Math.PI/2)*Math.min(1,orbR/Math.max(d,1));
+}
+function next(a,g){if(mode==='auto'){a.gi++;a.gt=0}}
+function stepFw(a,dt){
+  const g=goalOf(a),Vs=+$('spd').value,Vc=Vs*(g.fast||1);
+  if(g.t==='pt'){if(mode==='auto'&&Math.hypot(g.x-a.x,g.y-a.y)<Math.max(100,0.8*turnR(a)))next(a,g)}
+  else{a.gt+=dt;if(a.gt>=g.T)next(a,g)}
+  const g2=goalOf(a),R=g2.t==='orbit'?Math.max(g2.R,1.15*turnR(a)):0;
+  const e=wrap(desired(a,g2,R)-a.psi),omax=lim()*G/Math.max(a.V,1),omt=clip(e/2.5,-omax,omax);
+  a.om+=(omt-a.om)*Math.min(1,dt/1.2);
+  a.V+=(clip((Vs*(g2.fast||1)-a.V)/4,-1.5,1.5)-Math.abs(a.om)*a.V*0.01)*dt;a.V=clip(a.V,15,130);
+  a.psi=wrap(a.psi+a.om*dt);a.x+=a.V*Math.cos(a.psi)*dt;a.y+=a.V*Math.sin(a.psi)*dt;
+}
+function stepVec(a,dt){
+  const am=4,vm=15;let g=goalOf(a),vcx=0,vcy=0;
+  if(g.t==='pt'){const dx=g.x-a.x,dy=g.y-a.y,d=Math.hypot(dx,dy);
+    if(mode==='auto'&&d<8&&Math.hypot(a.vx,a.vy)<1.5){next(a);g=goalOf(a)}
+    const dx2=g.t==='pt'?g.x-a.x:0,dy2=g.t==='pt'?g.y-a.y:0,d2=Math.hypot(dx2,dy2);
+    if(g.t==='pt'){const vd=d2<3?0:Math.min(vm,Math.sqrt(2*am*0.8*d2));vcx=d2>0?dx2/d2*vd:0;vcy=d2>0?dy2/d2*vd:0}}
+  if(g.t==='orbit'){a.gt+=dt;if(a.gt>=g.T){next(a);g=goalOf(a)}
+    if(g.t==='orbit'){const h=desired(a,g,g.R);vcx=Math.cos(h)*vm*0.6;vcy=Math.sin(h)*vm*0.6}
+    else{const d=Math.hypot(g.x-a.x,g.y-a.y)||1,vd=Math.min(vm,Math.sqrt(2*am*0.8*d));vcx=(g.x-a.x)/d*vd;vcy=(g.y-a.y)/d*vd}}
+  let ax=(vcx-a.vx)/1.2,ay=(vcy-a.vy)/1.2;const m=Math.hypot(ax,ay);if(m>am){ax*=am/m;ay*=am/m}
+  const k=Math.min(1,dt/.6);a.ax+=(ax-a.ax)*k;a.ay+=(ay-a.ay)*k;
+  a.vx+=a.ax*dt;a.vy+=a.ay*dt;a.x+=a.vx*dt;a.y+=a.vy*dt;
+  const sp=Math.hypot(a.vx,a.vy);if(sp>0.5)a.psi=Math.atan2(a.vy,a.vx);a.V=sp;
+}
+function tick(a,dt){(a.kind==='fw'?stepFw:stepVec)(a,dt);a.x=clip(a.x,-150,W+150);a.y=clip(a.y,-150,H+150);a.t+=dt;
+  if(a.t>=a.nx){a.pk.push([a.x,a.y]);a.nx+=2.5;if(a.pk.length>80)a.pk.shift()}
+  a.nt=a.nt||0;if(a.t>=a.nt){a.trail.push([a.x,a.y]);a.nt+=0.5;if(a.trail.length>420)a.trail.shift()}}
+function drawBody(a,col){
+  ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();a.trail.forEach((p,i)=>i?ctx.lineTo(p[0]*K,p[1]*K):ctx.moveTo(p[0]*K,p[1]*K));ctx.stroke();
+  ctx.fillStyle=css('--ink');a.pk.forEach(p=>{ctx.beginPath();ctx.arc(p[0]*K,p[1]*K,3,0,7);ctx.fill()});
+  if(a.kind==='fw'&&$('ring').checked){const r=turnR(a)*K;ctx.strokeStyle=css('--ring');ctx.lineWidth=1.5;ctx.setLineDash([6,5]);
+    for(const s of[-1,1]){const cx=a.x*K+s*r*Math.cos(a.psi+Math.PI/2),cy=a.y*K+s*r*Math.sin(a.psi+Math.PI/2);ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke()}ctx.setLineDash([])}
+  ctx.save();ctx.translate(a.x*K,a.y*K);ctx.rotate(a.psi);ctx.fillStyle=col;
+  if(a.kind==='fw'){ctx.beginPath();ctx.moveTo(17,0);ctx.lineTo(-11,-10);ctx.lineTo(-5,0);ctx.lineTo(-11,10);ctx.closePath();ctx.fill()}
+  else{ctx.beginPath();ctx.arc(0,0,10,0,7);ctx.fill();ctx.strokeStyle=css('--panel');ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(-8,0);ctx.lineTo(8,0);ctx.moveTo(0,-8);ctx.lineTo(0,8);ctx.stroke()}
+  ctx.restore()}
+function drawGoals(){
+  const gs=[];
+  if(mode==='click')gs.push({x:clickGoal.x,y:clickGoal.y,l:'goal'});
+  else SCRIPT.forEach((g,i)=>gs.push(g.t==='pt'?{x:g.x,y:g.y,l:String(i+1)}:{x:g.cx,y:g.cy,l:String(i+1),R:g.R}));
+  ctx.font='700 14px Inter,sans-serif';
+  gs.forEach(g=>{ctx.strokeStyle=css('--goal');ctx.fillStyle=css('--goal');ctx.lineWidth=2;
+    if(g.R){ctx.setLineDash([4,5]);ctx.beginPath();ctx.arc(g.x*K,g.y*K,g.R*K,0,7);ctx.stroke();ctx.setLineDash([])}
+    ctx.beginPath();ctx.arc(g.x*K,g.y*K,11,0,7);ctx.stroke();ctx.beginPath();ctx.arc(g.x*K,g.y*K,3,0,7);ctx.fill();ctx.fillText(g.l,g.x*K+15,g.y*K-10)})}
+function draw(){
+  ctx.fillStyle=css('--panel');ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle=css('--grid');ctx.lineWidth=1;
+  for(let m=0;m<=W;m+=200){ctx.beginPath();ctx.moveTo(m*K,0);ctx.lineTo(m*K,cv.height);ctx.stroke()}
+  for(let m=0;m<=H;m+=200){ctx.beginPath();ctx.moveTo(0,m*K);ctx.lineTo(cv.width,m*K);ctx.stroke()}
+  ctx.fillStyle=css('--mute');ctx.font='12px Inter,sans-serif';ctx.fillText('grid squares are 200 m',10,cv.height-10);
+  drawGoals();
+  if(show!=='vec')drawBody(A,css('--fw'));if(show!=='fw')drawBody(B,css('--vec'));
+  $('boxFw').style.opacity=show==='vec'?.35:1;$('boxVec').style.opacity=show==='fw'?.35:1;
+  $('gFw').textContent=goalOf(A).label;$('gVec').textContent=goalOf(B).label;
+  $('rFw').textContent=`speed ${A.V.toFixed(0)} m/s   turn ${Math.abs(A.om*180/Math.PI).toFixed(1)} deg/s`;
+  $('rVec').textContent=`speed ${B.V.toFixed(1)} m/s   accel ${Math.hypot(B.ax,B.ay).toFixed(1)} m/s²`;
+}
+let last=null;
+function frame(ts){if(last===null)last=ts;const real=Math.min(.1,(ts-last)/1000);last=ts;
+  if(!paused){let sim=real*tscale;while(sim>1e-6){const dt=Math.min(.1,sim);if(show!=='vec')tick(A,dt);else A.t+=0;if(show!=='fw')tick(B,dt);sim-=dt}}
+  draw();requestAnimationFrame(frame)}
+function pr(ids,on){ids.forEach(i=>$(i).setAttribute('aria-pressed',i===on))}
+$('mClick').onclick=()=>{mode='click';pr(['mClick','mAuto'],'mClick');reset()};
+$('mAuto').onclick=()=>{mode='auto';pr(['mClick','mAuto'],'mAuto');reset()};
+$('sBoth').onclick=()=>{show='both';pr(['sBoth','sFw','sVec'],'sBoth')};
+$('sFw').onclick=()=>{show='fw';pr(['sBoth','sFw','sVec'],'sFw')};
+$('sVec').onclick=()=>{show='vec';pr(['sBoth','sFw','sVec'],'sVec')};
+[['t1',1],['t3',3],['t6',6]].forEach(([i,v])=>$(i).onclick=()=>{tscale=v;pr(['t1','t3','t6'],i)});
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};
+$('reset').onclick=reset;
+$('spd').oninput=()=>{$('spdO').textContent=$('spd').value+' m/s'};
+$('lim').oninput=()=>{$('limO').textContent=(+$('lim').value).toFixed(1)+' g'};
+cv.addEventListener('pointerdown',ev=>{if(mode!=='click')return;const r=cv.getBoundingClientRect();clickGoal={x:(ev.clientX-r.left)/r.width*W,y:(ev.clientY-r.top)/r.height*H}});
+reset();requestAnimationFrame(frame);
+</script>
+
+</body></html>
