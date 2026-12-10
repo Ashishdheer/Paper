@@ -1,0 +1,183 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>How Subtypes Are Generated</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: answer first, then flowchart, subtype table with a dice roller, then the motion-model answer and likely questions. */
+:root{--bg:#f4f6f5;--panel:#ffffff;--ink:#1c2a2d;--mute:#5d6e71;--line:#d5dddd;--a:#0f7b6c;--b:#2a63b8;--c:#d4572a;--d:#8a3fb0;--abg:#e1f1ee;--bbg:#e4ecf8;--cbg:#fbe9e2;--dbg:#f0e6f6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101819;--panel:#182426;--ink:#e6eeee;--mute:#92a5a8;--line:#2c3d40;--a:#43c4af;--b:#7fa8ee;--c:#ff8a5c;--d:#c690e8;--abg:#17332f;--bbg:#1b2a44;--cbg:#40251c;--dbg:#2e2140;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101819;--panel:#182426;--ink:#e6eeee;--mute:#92a5a8;--line:#2c3d40;--a:#43c4af;--b:#7fa8ee;--c:#ff8a5c;--d:#c690e8;--abg:#17332f;--bbg:#1b2a44;--cbg:#40251c;--dbg:#2e2140;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:940px;margin:0 auto}
+h1{font:700 clamp(1.7rem,4vw,2.4rem)/1.15 "Space Grotesk",sans-serif;margin:0 0 10px;text-wrap:balance}
+h2{font:700 1.3rem "Space Grotesk",sans-serif;margin:34px 0 8px}
+h3{font:700 1.02rem "Space Grotesk",sans-serif;margin:0 0 4px}
+p{margin:0 0 10px;max-width:70ch}
+.lead{font-size:1.1rem;color:var(--mute)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:14px}
+.say{border-left:4px solid var(--a);background:var(--abg);padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0}
+.say b{font-family:"Space Grotesk"}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+td.n{font-family:"JetBrains Mono";white-space:nowrap}
+svg{width:100%;height:auto;display:block}
+.cols{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.cols>*{min-width:0}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--panel)}
+button,select{font:500 .92rem Inter;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+button{cursor:pointer;background:var(--a);color:#fff;border-color:var(--a);font-weight:600}
+button:focus-visible,select:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+.roll{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.out{font-family:"JetBrains Mono";background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;min-height:3.2em}
+.cap{font-size:.85rem;color:var(--mute)}
+.q{border-top:1px solid var(--line);padding:10px 0}
+.q b{display:block}
+</style>
+
+<div class="wrap">
+<h1>How Subtypes Are Generated</h1>
+<p class="lead">Each of our 9 classes (aircraft, drone, missile, ship and so on) is not one behaviour. It is a family of different kinds, called subtypes. This page explains, in plain words, how the simulator picks a subtype and what it does next.</p>
+
+<div class="say"><b>Say it like this:</b> "For every track, the computer rolls a weighted dice to choose the kind of target, for example an airliner or a small private plane. The kind sets the limits (how fast, how hard it can turn, how high). Then the target follows a script of manoeuvres within those limits, and the radar writes down its position every 2.5 seconds."</div>
+
+<h2>1. The recipe, step by step</h2>
+<div class="panel">
+<svg viewBox="0 0 760 700" role="img" aria-label="Flowchart of how one track is generated">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--mute)"/></marker></defs>
+<g font-family="Inter,sans-serif" font-size="14" text-anchor="middle">
+<!-- 1 -->
+<rect x="230" y="10" width="300" height="52" rx="8" fill="var(--abg)" stroke="var(--a)" stroke-width="1.5"/>
+<text x="380" y="32" fill="var(--ink)" font-weight="600">1. Choose the class</text><text x="380" y="50" fill="var(--mute)" font-size="12.5">in turn, until each class has enough packets</text>
+<line x1="380" y1="62" x2="380" y2="84" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<!-- 2 -->
+<rect x="230" y="86" width="300" height="52" rx="8" fill="var(--bbg)" stroke="var(--b)" stroke-width="1.5"/>
+<text x="380" y="108" fill="var(--ink)" font-weight="600">2. Roll the weighted dice for the subtype</text><text x="380" y="126" fill="var(--mute)" font-size="12.5">e.g. airliner 55%, turboprop 20%, light plane 25%</text>
+<line x1="380" y1="138" x2="380" y2="160" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<!-- 3 diamond -->
+<polygon points="380,162 530,206 380,250 230,206" fill="var(--dbg)" stroke="var(--d)" stroke-width="1.5"/>
+<text x="380" y="202" fill="var(--ink)" font-weight="600">3. Can this subtype</text><text x="380" y="220" fill="var(--ink)" font-weight="600">disguise? Roll 45%</text>
+<text x="568" y="198" fill="var(--mute)" font-size="12.5" text-anchor="start">yes: it will first copy</text><text x="568" y="214" fill="var(--mute)" font-size="12.5" text-anchor="start">another class, then</text><text x="568" y="230" fill="var(--mute)" font-size="12.5" text-anchor="start">break out</text>
+<line x1="530" y1="206" x2="562" y2="206" stroke="var(--mute)" stroke-width="1.2"/>
+<line x1="380" y1="250" x2="380" y2="276" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<!-- 4 -->
+<rect x="230" y="278" width="300" height="52" rx="8" fill="var(--bbg)" stroke="var(--b)" stroke-width="1.5"/>
+<text x="380" y="300" fill="var(--ink)" font-weight="600">4. Load the subtype's limits</text><text x="380" y="318" fill="var(--mute)" font-size="12.5">top speed, turn limit, climb rate, lowest height</text>
+<line x1="380" y1="330" x2="380" y2="352" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<!-- 5 -->
+<rect x="230" y="354" width="300" height="52" rx="8" fill="var(--bbg)" stroke="var(--b)" stroke-width="1.5"/>
+<text x="380" y="376" fill="var(--ink)" font-weight="600">5. Pick a start point and direction</text><text x="380" y="394" fill="var(--mute)" font-size="12.5">inside the radar's coverage, within the horizon</text>
+<line x1="380" y1="406" x2="380" y2="436" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<!-- loop -->
+<rect x="130" y="438" width="500" height="150" rx="10" fill="none" stroke="var(--c)" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="144" y="458" fill="var(--c)" font-weight="700" text-anchor="start" font-size="13">Repeat until the track is long enough</text>
+<rect x="160" y="470" width="190" height="50" rx="8" fill="var(--cbg)" stroke="var(--c)" stroke-width="1.5"/>
+<text x="255" y="491" fill="var(--ink)" font-weight="600">6. Pick a manoeuvre</text><text x="255" y="508" fill="var(--mute)" font-size="12.5">climb, turn, loiter, dash...</text>
+<line x1="350" y1="495" x2="400" y2="495" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="402" y="470" width="200" height="50" rx="8" fill="var(--cbg)" stroke="var(--c)" stroke-width="1.5"/>
+<text x="502" y="491" fill="var(--ink)" font-weight="600">7. Physics follows it</text><text x="502" y="508" fill="var(--mute)" font-size="12.5">always inside the limits</text>
+<line x1="502" y1="520" x2="502" y2="542" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="382" y="544" width="240" height="34" rx="8" fill="var(--cbg)" stroke="var(--c)" stroke-width="1.5"/>
+<text x="502" y="566" fill="var(--ink)" font-weight="600" font-size="13.5">8. Record a packet every 2.5 s</text>
+<path d="M382 561 H255 V522" fill="none" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<line x1="380" y1="588" x2="380" y2="618" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ar)"/>
+<!-- 9 -->
+<rect x="130" y="620" width="500" height="62" rx="8" fill="var(--abg)" stroke="var(--a)" stroke-width="1.5"/>
+<text x="380" y="643" fill="var(--ink)" font-weight="600">9. Keep only what the radar can see</text><text x="380" y="662" fill="var(--mute)" font-size="12.5">within 300 km, 0 to 70 degrees up, above the horizon. Save it as one track.</text>
+</g></svg>
+<p class="cap">Steps 6 to 8 repeat many times in one track. That is why a single track can contain several different manoeuvres.</p>
+</div>
+
+<h2>2. The subtypes and their chances</h2>
+<p>These are the real weights in the code. They are the chance that a new track is of that kind.</p>
+<div class="panel tbl"><table>
+<tr><th>Class</th><th>Subtypes (chance)</th><th>What makes them different</th></tr>
+<tr><td>Civilian aircraft</td><td>airliner 55%, light plane 25%, turboprop 20%</td><td>Airliners fly high and fast (below Mach 0.86); light planes fly low and slow</td></tr>
+<tr><td>Fighter</td><td>air combat 25%, high speed 20%, patrol 15%, low level 15%, climb cycles 15%, transit 10%</td><td>Different speeds, heights and how hard they turn</td></tr>
+<tr><td>Helicopter</td><td>transit 30%, observation 25%, search 20%, approach and land 15%, shuttle 10%</td><td>Can hover and stop; mostly low and slow</td></tr>
+<tr><td>Drone</td><td>multirotor 38%, loitering 26%, fixed-wing 22%, large endurance 14%</td><td>Multirotor hovers; large endurance flies very high but slowly</td></tr>
+<tr><td>Surface missile</td><td>sea-skimming 27%, terrain-following 22%, launch-climb 19%, supersonic 17%, high-altitude 15%</td><td>Different cruise heights and speeds</td></tr>
+<tr><td>Aerial missile</td><td>short range 30%, medium range 30%, vertical launch 20%, long range 20%</td><td>Different boost, sustain and coast phases</td></tr>
+<tr><td>Skiff</td><td>transit 25%, fishing 20%, zigzag 15%, stop-and-go 15%, circle 13%, dash 12%</td><td>Small, fast, turns sharply</td></tr>
+<tr><td>Boat</td><td>transit 25%, patrol 20%, fishing 20%, circle 13%, stop-and-go 12%, dash 10%</td><td>Medium speed and turn rate</td></tr>
+<tr><td>Ship</td><td>transit 35%, zigzag 15%, racetrack 15%, drift 13%, slow-down 12%, anchored 10%</td><td>Large, slow, turns very gently</td></tr>
+</table>
+<p class="cap" style="margin-top:8px">For skiffs, boats and ships, the chosen subtype is the starting behaviour. During the track it changes about 3 times in 4 at each new step.</p></div>
+
+<div class="panel">
+<h3>Try the dice</h3>
+<p class="cap">Pick a class and roll. It uses the same weights as the table.</p>
+<div class="roll"><select id="cls" aria-label="Class"></select><button id="go" type="button">Roll a new track</button></div>
+<div class="out" id="out">Press the button.</div>
+</div>
+
+<h2>3. What about disguises?</h2>
+<div class="panel">
+<p>Only some kinds can pretend to be another class, and only 45% of those do. The subtype is chosen first and the disguise afterwards, so disguises do not change the subtype mix.</p>
+<div class="tbl"><table>
+<tr><th>Class</th><th>Can disguise?</th><th>Pretends to be</th></tr>
+<tr><td>Fighter</td><td>Any subtype</td><td>A civilian airliner</td></tr>
+<tr><td>Drone</td><td>Fixed-wing and loitering only</td><td>A helicopter or a light civilian aircraft</td></tr>
+<tr><td>Skiff</td><td>Yes</td><td>A boat</td></tr>
+<tr><td>Boat</td><td>Yes</td><td>A ship or a skiff</td></tr>
+<tr><td>Others</td><td>Never</td><td></td></tr>
+</table></div>
+<p class="cap" style="margin-top:8px">A disguised target first moves with the limits of what it copies. Then it "breaks out" and moves like its real self.</p></div>
+
+<h2>4. Are we using constant velocity or constant acceleration?</h2>
+<div class="say"><b>Short answer:</b> Neither as the main model. Targets follow a "commanded manoeuvre" model: each manoeuvre sets a goal (a speed, a direction, a height) and the platform moves toward it with realistic delays and hard limits. Constant velocity and constant acceleration are only used for one thing: the uncertainty columns.</div>
+<div class="cols">
+<div class="card"><h3>How the motion works</h3><p>A manoeuvre says "go to 250 m/s, head 40 degrees, climb to 3 km". Each tiny physics step moves speed, heading and height a little toward those goals. Acceleration, turn rate (limited by how many g the platform can pull) and climb rate are capped at each step, so no target can do something its class cannot.</p></div>
+<div class="card"><h3>Two kinds of body</h3><p><b>Aircraft-style</b> (aeroplanes, missiles, ships): the state is speed, heading and climb angle.<br><b>Multirotor-style</b> (small drones): the state is a velocity vector, so it can stop, hover and move sideways.</p></div>
+<div class="card"><h3>Where constant acceleration appears</h3><p>The columns <span class="n">std_dev_*</span> and <span class="n">cov_*</span> are the uncertainty a tracker would report. We compute them with a standard tracking filter that assumes nearly constant acceleration. This describes the tracker, not how the targets fly.</p></div>
+</div>
+<div class="panel tbl"><table>
+<tr><th>What you see in a track</th><th>What produces it</th></tr>
+<tr><td>Straight line at steady speed (looks like constant velocity)</td><td>A "fly this course at this speed" manoeuvre with no change in the goal</td></tr>
+<tr><td>Smooth turn</td><td>A new heading goal; turn rate is limited by the platform's g limit</td></tr>
+<tr><td>Speed up or slow down</td><td>A new speed goal; acceleration is capped</td></tr>
+<tr><td>Climb or descent</td><td>A new height goal; climb rate and angle are capped</td></tr>
+<tr><td>Hover or stop (helicopters, multirotors, vessels)</td><td>A "hold position" or very low speed goal</td></tr>
+</table></div>
+<p class="cap" style="margin-top:8px">Why not pure constant velocity or constant acceleration? Every target would be a straight line or a gentle curve, and the data would not contain the manoeuvres (turns, dashes, climbs) that make classes different.</p>
+
+<h2>5. Likely questions</h2>
+<div class="panel">
+<div class="q"><b>Are subtypes labels given by us, or does the data show them?</b>We assign them. The subtype sets the limits and the script, so the labelled behaviour is what the target actually does.</div>
+<div class="q"><b>Is it random?</b>Yes, with fixed weights. The same seed always rebuilds the same dataset.</div>
+<div class="q"><b>Can a track have more than one behaviour?</b>Yes. One track is one object doing several manoeuvres. It never switches class, except that a disguised target copies another class for a while.</div>
+<div class="q"><b>Where do the limits come from?</b>They are engineering assumptions for each platform, not measured data. The radar limits (300 km, 0 to 70 degrees, Mach 3) come from the radar specification.</div>
+<div class="q"><b>Is there noise?</b>No. The data is clean truth on a 2.5 s grid. Noise and a tracker would be added before real-radar use.</div>
+<div class="q"><b>Do missiles use guidance?</b>No. They follow generic powered-flight profiles only: boost, sustain, coast and cruise.</div>
+</div>
+</div>
+
+<script>
+const T={
+"Civilian aircraft":[["airliner",55],["light plane",25],["turboprop",20]],
+"Fighter":[["air combat",25],["high speed",20],["patrol",15],["low level",15],["climb cycles",15],["transit",10]],
+"Helicopter":[["transit",30],["observation",25],["search",20],["approach and land",15],["shuttle",10]],
+"Drone":[["multirotor",38],["loitering",26],["fixed-wing",22],["large endurance",14]],
+"Surface missile":[["sea-skimming",27],["terrain-following",22],["launch-climb",19],["supersonic",17],["high-altitude",15]],
+"Aerial missile":[["short range",30],["medium range",30],["vertical launch",20],["long range",20]],
+"Skiff":[["transit",25],["fishing",20],["zigzag",15],["stop-and-go",15],["circle",13],["dash",12]],
+"Boat":[["transit",25],["patrol",20],["fishing",20],["circle",13],["stop-and-go",12],["dash",10]],
+"Ship":[["transit",35],["zigzag",15],["racetrack",15],["drift",13],["slow-down",12],["anchored",10]]};
+const D={"Fighter":["any subtype","a civilian airliner"],"Skiff":["any","a boat"],"Boat":["any",["a ship","a skiff"]],
+"Drone":["fixed-wing,loitering",["a helicopter","a light civilian aircraft"]]};
+const sel=document.getElementById('cls');Object.keys(T).forEach(k=>{const o=document.createElement('option');o.textContent=k;sel.appendChild(o)});
+function pick(a){let r=Math.random()*a.reduce((s,x)=>s+x[1],0);for(const x of a){r-=x[1];if(r<0)return x}return a[a.length-1]}
+function roll(){
+  const c=sel.value,s=pick(T[c]);let t=`Class: ${c}\nSubtype dice: ${s[0]}  (chance ${s[1]}%)\n`;
+  const d=D[c];let can=false;
+  if(d){can=c!=="Drone"||["fixed-wing","loitering"].includes(s[0])}
+  if(can){const dis=Math.random()<0.45;const m=Array.isArray(d[1])?d[1][Math.floor(Math.random()*d[1].length)]:d[1];t+=dis?`Disguise dice: yes, starts as ${m}, then breaks out`:`Disguise dice: no (45% chance of yes)`}
+  else t+=`Disguise: not possible for this subtype`;
+  const o=document.getElementById('out');o.textContent=t;o.style.whiteSpace='pre-wrap';
+}
+document.getElementById('go').addEventListener('click',roll);
+</script>
+
+</body></html>

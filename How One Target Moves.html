@@ -1,0 +1,179 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>How One Target Moves</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: answer, then a live demo where you steer an aircraft-style and a multirotor-style target, then the plain-word rules behind each. */
+:root{--bg:#f4f6f5;--panel:#ffffff;--ink:#1c2a2d;--mute:#5d6e71;--line:#d5dddd;--a:#0f7b6c;--b:#2a63b8;--c:#d4572a;--abg:#e1f1ee;--bbg:#e4ecf8;--cbg:#fbe9e2;--grid:#e6ecec}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101819;--panel:#182426;--ink:#e6eeee;--mute:#92a5a8;--line:#2c3d40;--a:#43c4af;--b:#7fa8ee;--c:#ff8a5c;--abg:#17332f;--bbg:#1b2a44;--cbg:#40251c;--grid:#22332f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101819;--panel:#182426;--ink:#e6eeee;--mute:#92a5a8;--line:#2c3d40;--a:#43c4af;--b:#7fa8ee;--c:#ff8a5c;--abg:#17332f;--bbg:#1b2a44;--cbg:#40251c;--grid:#22332f;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:940px;margin:0 auto}
+h1{font:700 clamp(1.7rem,4vw,2.4rem)/1.15 "Space Grotesk",sans-serif;margin:0 0 10px;text-wrap:balance}
+h2{font:700 1.3rem "Space Grotesk",sans-serif;margin:34px 0 8px}
+h3{font:700 1.02rem "Space Grotesk",sans-serif;margin:0 0 4px}
+p{margin:0 0 10px;max-width:70ch}
+.lead{font-size:1.1rem;color:var(--mute)}
+.say{border-left:4px solid var(--a);background:var(--abg);padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0}
+.say b{font-family:"Space Grotesk"}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:14px}
+.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+.two>*{min-width:0}
+.card{border:1px solid var(--line);border-top:4px solid var(--k);border-radius:8px;padding:12px 14px;background:var(--panel)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:crosshair;touch-action:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:10px 0}
+.bar label{font-size:.88rem;font-weight:600;display:flex;gap:8px;align-items:center}
+.bar output{font-family:"JetBrains Mono";color:var(--c);min-width:3.6em}
+button{font:500 .9rem Inter;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--a);border-color:var(--a);color:#fff;font-weight:600}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+input[type=range]{accent-color:var(--c)}
+.read{font-family:"JetBrains Mono",monospace;font-size:.85rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:2.6em}
+.cap{font-size:.85rem;color:var(--mute)}
+.steps{display:grid;gap:8px;counter-reset:s;margin:8px 0}
+.steps div{display:grid;grid-template-columns:28px 1fr;gap:10px;font-size:.93rem}
+.steps div::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--k);color:#fff;font:700 .8rem "Space Grotesk"}
+</style>
+
+<div class="wrap">
+<h1>How One Target Moves</h1>
+<p class="lead">Every target in the simulator is a small physics body. The class and subtype decide which kind of body it is and what limits it has. A goal tells it where to head. The physics decides how it gets there.</p>
+
+<div class="say"><b>Say it like this:</b> "There are two kinds of moving body. An aircraft-style body always keeps moving and turns in wide arcs. A multirotor-style body can stop, hover and slide in any direction. Each step, the target steers toward its current goal, but it can never exceed its limits."</div>
+
+<h2>1. Two kinds of body</h2>
+<div class="two">
+<div class="card" style="--k:var(--b)"><h3>Aircraft-style ("fw")</h3>
+<p>The body remembers three things: its <b>speed</b>, its <b>heading</b> and its <b>climb angle</b>. It steers by changing those.</p>
+<p>It cannot stop or sidestep. To change direction it must bank and turn in an arc, and a faster aircraft makes a wider arc.</p>
+<p class="cap">Used by: civilian aircraft, fighters, fixed-wing, large endurance and loitering drones, both missile classes, and skiffs, boats and ships (on the sea surface only).</p></div>
+<div class="card" style="--k:var(--a)"><h3>Multirotor-style ("vec")</h3>
+<p>The body remembers its <b>velocity</b> in three directions: east, north and up. It steers by changing that velocity.</p>
+<p>It can brake to a stop, hover, and move sideways. The only limit is how hard it can tilt, which caps its acceleration.</p>
+<p class="cap">Used by: helicopters and multirotor drones.</p></div>
+</div>
+
+<h2>2. Try it: steer both bodies</h2>
+<p>Click anywhere on the map to set a goal. Switch the body to see the difference. Dots are radar packets, one every 2.5 seconds of simulated time. Time runs 5 times faster than real life.</p>
+<div class="panel">
+<div class="bar" role="group" aria-label="Body type">
+<button id="bFw" type="button" aria-pressed="true">Aircraft-style</button>
+<button id="bVec" type="button" aria-pressed="false">Multirotor-style</button>
+<button id="reset" type="button">Reset</button>
+</div>
+<div class="bar">
+<label for="lim" id="limLab">Turn limit <input id="lim" type="range" min="0.2" max="2" step="0.1" value="0.5"><output id="limO">0.5 g</output></label>
+<label for="spd" id="spdLab">Cruise speed <input id="spd" type="range" min="20" max="80" step="5" value="40"><output id="spdO">40 m/s</output></label>
+</div>
+<canvas id="cv" width="800" height="440" tabindex="0" aria-label="Map. Click to set a goal for the target."></canvas>
+<div class="read" id="read"></div>
+<p class="cap" style="margin-top:8px">Things to notice. The aircraft-style target flies past a goal and has to loop back, and it turns wider when you raise its speed or lower its turn limit. The multirotor-style target slows down, stops on the goal and hovers.</p>
+</div>
+
+<h2>3. What happens in every tiny step</h2>
+<p>The computer repeats these steps about every tenth of a second. That is about 25 times between two radar packets.</p>
+<div class="two">
+<div class="card" style="--k:var(--b)"><h3>Aircraft-style</h3>
+<div class="steps" style="--k:var(--b)">
+<div><span><b>Speed:</b> push toward the wanted speed, but accelerate and brake no harder than the limit. Climbing and tight turns cost some speed.</span></div>
+<div><span><b>Turn:</b> turn toward the wanted heading. The fastest possible turn is the g limit divided by the speed, so higher speed means a wider arc.</span></div>
+<div><span><b>Climb:</b> move toward the wanted height, slowing the climb as it nears the height. Climb rate and climb angle are both capped.</span></div>
+<div><span><b>Move:</b> new position = old position + velocity x time, plus wind. A height floor stops it going underground.</span></div>
+</div></div>
+<div class="card" style="--k:var(--a)"><h3>Multirotor-style</h3>
+<div class="steps" style="--k:var(--a)">
+<div><span><b>Wanted velocity:</b> the goal gives a direction and a speed, and the speed is lowered near the goal so it can stop there.</span></div>
+<div><span><b>Accelerate:</b> change velocity toward the wanted one, but no faster than the tilt limit allows.</span></div>
+<div><span><b>Vertical:</b> its own climb rate toward the wanted height, with a separate vertical limit.</span></div>
+<div><span><b>Move:</b> new position = old position + velocity x time. A height floor stops it going underground.</span></div>
+</div></div>
+</div>
+
+<h2>4. Where the goals come from</h2>
+<p>Each subtype has a list of behaviours with weights. The computer rolls a dice, picks one, and the behaviour hands out goals using a few simple "helpers".</p>
+<div class="panel tbl"><table>
+<tr><th>Goal helper</th><th>Plain meaning</th><th>Body</th></tr>
+<tr><td>Fly a leg</td><td>Hold a heading, speed and height for a set time</td><td>Aircraft</td></tr>
+<tr><td>Go to a point</td><td>Keep steering toward a waypoint until it is reached</td><td>Aircraft or multirotor</td></tr>
+<tr><td>Circle a point</td><td>Fly around a point at a set radius</td><td>Aircraft or multirotor</td></tr>
+<tr><td>Racetrack</td><td>Fly a long oval (patrols)</td><td>Aircraft</td></tr>
+<tr><td>Change height</td><td>Climb or descend to a new height</td><td>Aircraft</td></tr>
+<tr><td>Hover and move straight up or down</td><td>Hold position with tiny drift, or change height in place</td><td>Multirotor</td></tr>
+</table></div>
+<p class="cap" style="margin-top:8px">Examples of the weights. Multirotor drone: hover 22%, waypoint then stop and hover 23%, survey rows 17%, circle a point 16%, vertical move 12%, transit 6%, fast dash 4%. Fixed-wing drone: waypoint 32%, loiter circle 30%, climb or descent 20%, survey 18%.</p>
+
+<h2>5. Which body does each class use?</h2>
+<div class="panel tbl"><table>
+<tr><th>Class</th><th>Body</th><th>Why</th></tr>
+<tr><td>Civilian aircraft, fighter</td><td>Aircraft-style</td><td>Fixed wing, cannot hover</td></tr>
+<tr><td>Helicopter</td><td>Multirotor-style</td><td>Can hover and move in any direction</td></tr>
+<tr><td>Drone</td><td>Multirotor-style for multirotor drones, otherwise aircraft-style</td><td>Matches how the real drone flies</td></tr>
+<tr><td>Surface and aerial missiles</td><td>Aircraft-style</td><td>Scripted boost, sustain and cruise, no guidance</td></tr>
+<tr><td>Skiff, boat, ship</td><td>Aircraft-style, flat on the sea</td><td>Speed and heading only, with a turn-rate cap, plus small wave heave</td></tr>
+</table></div>
+</div>
+
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),WW=1600,HH=880,K=cv.width/WW,G=9.81;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let mode='fw',s,wp={x:850,y:130},accT=0;
+const clip=(x,a,b)=>x<a?a:x>b?b:x,wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const $=id=>document.getElementById(id);
+function reset(){s={x:200,y:440,psi:0,V:mode==='fw'?+$('spd').value:0,om:0,vx:0,vy:0,ax:0,ay:0,t:0,trail:[],pk:[],nx:0}}
+function setMode(m){mode=m;$('bFw').setAttribute('aria-pressed',m==='fw');$('bVec').setAttribute('aria-pressed',m==='vec');
+  const l=$('lim'),sp=$('spd');
+  if(m==='fw'){$('limLab').firstChild.textContent='Turn limit ';l.min=.2;l.max=2;l.step=.1;l.value=.5;$('spdLab').firstChild.textContent='Cruise speed ';sp.min=20;sp.max=80;sp.step=5;sp.value=40}
+  else{$('limLab').firstChild.textContent='Tilt limit (acceleration) ';l.min=1;l.max=8;l.step=.5;l.value=4;$('spdLab').firstChild.textContent='Top speed ';sp.min=5;sp.max=30;sp.step=1;sp.value=15}
+  upd();reset()}
+function upd(){$('limO').textContent=mode==='fw'?(+$('lim').value).toFixed(1)+' g':(+$('lim').value).toFixed(1)+' m/s²';$('spdO').textContent=$('spd').value+' m/s'}
+function stepFw(dt){
+  const lim=+$('lim').value,Vc=+$('spd').value,dx=wp.x-s.x,dy=wp.y-s.y,e=wrap(Math.atan2(dy,dx)-s.psi);
+  const omax=lim*G/Math.max(s.V,1),omt=clip(e/2.5,-omax,omax);
+  s.om+=(omt-s.om)*Math.min(1,dt/1.2);
+  const cost=Math.abs(s.om)*s.V*0.01;                                  // tight turns cost a little speed
+  s.V+=(clip((Vc-s.V)/4,-1.5,1.5)-cost)*dt;s.V=clip(s.V,Vc*0.6,Vc*1.2);
+  s.psi=wrap(s.psi+s.om*dt);s.x+=s.V*Math.cos(s.psi)*dt;s.y+=s.V*Math.sin(s.psi)*dt;
+}
+function stepVec(dt){
+  const am=+$('lim').value,vm=+$('spd').value,dx=wp.x-s.x,dy=wp.y-s.y,d=Math.hypot(dx,dy);
+  const vd=d<3?0:Math.min(vm,Math.sqrt(2*am*0.8*d));
+  const vcx=d>0?dx/d*vd:0,vcy=d>0?dy/d*vd:0;
+  let ax=(vcx-s.vx)/1.2,ay=(vcy-s.vy)/1.2;const m=Math.hypot(ax,ay);if(m>am){ax*=am/m;ay*=am/m}
+  const k=Math.min(1,dt/.6);s.ax+=(ax-s.ax)*k;s.ay+=(ay-s.ay)*k;
+  s.vx+=s.ax*dt;s.vy+=s.ay*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
+  const sp=Math.hypot(s.vx,s.vy);if(sp>0.5)s.psi=Math.atan2(s.vy,s.vx);s.V=sp;
+}
+function step(dt){(mode==='fw'?stepFw:stepVec)(dt);s.x=clip(s.x,-200,WW+200);s.y=clip(s.y,-200,HH+200);s.t+=dt;
+  if(s.t>=s.nx){s.pk.push([s.x,s.y]);s.nx+=2.5;if(s.pk.length>400)s.pk.shift()}
+  if(Math.round(s.t*10)%3===0){s.trail.push([s.x,s.y]);if(s.trail.length>2500)s.trail.shift()}}
+function draw(){
+  ctx.clearRect(0,0,cv.width,cv.height);ctx.fillStyle=css('--panel');ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle=css('--grid');ctx.lineWidth=1;
+  for(let m=0;m<=WW;m+=200){ctx.beginPath();ctx.moveTo(m*K,0);ctx.lineTo(m*K,cv.height);ctx.stroke()}
+  for(let m=0;m<=HH;m+=200){ctx.beginPath();ctx.moveTo(0,m*K);ctx.lineTo(cv.width,m*K);ctx.stroke()}
+  ctx.fillStyle=css('--mute');ctx.font='11px Inter,sans-serif';ctx.fillText('grid: 200 m',8,cv.height-8);
+  ctx.strokeStyle=mode==='fw'?css('--b'):css('--a');ctx.lineWidth=2;ctx.beginPath();s.trail.forEach((p,i)=>i?ctx.lineTo(p[0]*K,p[1]*K):ctx.moveTo(p[0]*K,p[1]*K));ctx.stroke();
+  ctx.fillStyle=css('--ink');s.pk.forEach(p=>{ctx.beginPath();ctx.arc(p[0]*K,p[1]*K,2.6,0,7);ctx.fill()});
+  ctx.strokeStyle=css('--c');ctx.lineWidth=2;ctx.beginPath();ctx.arc(wp.x*K,wp.y*K,12,0,7);ctx.stroke();ctx.beginPath();ctx.arc(wp.x*K,wp.y*K,3,0,7);ctx.fillStyle=css('--c');ctx.fill();
+  ctx.fillText('goal',wp.x*K+16,wp.y*K+4);
+  ctx.save();ctx.translate(s.x*K,s.y*K);ctx.rotate(s.psi);ctx.fillStyle=mode==='fw'?css('--b'):css('--a');
+  if(mode==='fw'){ctx.beginPath();ctx.moveTo(14,0);ctx.lineTo(-9,-8);ctx.lineTo(-4,0);ctx.lineTo(-9,8);ctx.closePath();ctx.fill()}
+  else{ctx.beginPath();ctx.arc(0,0,8,0,7);ctx.fill();ctx.strokeStyle=css('--panel');ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-7,0);ctx.lineTo(7,0);ctx.moveTo(0,-7);ctx.lineTo(0,7);ctx.stroke()}
+  ctx.restore();
+  const d=Math.hypot(wp.x-s.x,wp.y-s.y);
+  $('read').textContent=mode==='fw'?`speed ${s.V.toFixed(0)} m/s   turn rate ${(s.om*180/Math.PI).toFixed(1)} deg/s   distance to goal ${d.toFixed(0)} m   time ${s.t.toFixed(0)} s`:`speed ${s.V.toFixed(1)} m/s   acceleration ${Math.hypot(s.ax,s.ay).toFixed(1)} m/s²   distance to goal ${d.toFixed(0)} m   time ${s.t.toFixed(0)} s`;
+}
+let last=null;
+function frame(ts){if(last===null)last=ts;const real=Math.min(0.1,(ts-last)/1000);last=ts;let sim=real*5;while(sim>1e-6){const dt=Math.min(0.1,sim);step(dt);sim-=dt}draw();requestAnimationFrame(frame)}
+cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect();wp={x:(ev.clientX-r.left)/r.width*WW,y:(ev.clientY-r.top)/r.height*HH}});
+$('bFw').onclick=()=>setMode('fw');$('bVec').onclick=()=>setMode('vec');$('reset').onclick=()=>reset();
+$('lim').oninput=upd;$('spd').oninput=()=>{upd()};
+setMode('fw');requestAnimationFrame(frame);
+</script>
+
+</body></html>
